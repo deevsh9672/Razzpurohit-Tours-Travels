@@ -6,9 +6,9 @@ import { getPublicVehicleCategories } from "@/lib/public-data";
 import { formatINR } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Vehicles & Fleet — Sedan, SUV & Tempo Traveller",
+  title: "Vehicles & Fleet — Hatchback, Sedan, SUV, Tempo Traveller & Tourist Buses",
   description:
-    "Explore our clean AC fleet in Jaipur including Executive Sedans, Premium SUVs, and 12–17 seater Tempo Travellers for All India travel.",
+    "Explore our clean AC fleet in Jaipur including Compact Hatchbacks, Executive Sedans, Premium SUVs, 12–17 seater Tempo Travellers, 27–35 seater Mini Buses, and 45–52 seater Luxury AC Coach Buses.",
 };
 
 export const dynamic = "force-dynamic";

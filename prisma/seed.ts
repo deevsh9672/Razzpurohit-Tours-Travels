@@ -195,6 +195,37 @@ async function main() {
   // 4. Vehicle Categories WITH DEMO RATES (editable in Admin -> Fleet / Fares!)
   const categoriesData = [
     {
+      slug: "hatchback",
+      nameEn: "Compact Hatchback",
+      nameHi: "कॉम्पैक्ट हैचबैक",
+      subtitleEn: "Affordable city rides & short airport transfers",
+      subtitleHi: "किफायती शहर और एयरपोर्ट यात्रा के लिए उपयुक्त",
+      descriptionEn:
+        "Clean, fuel-efficient 4-seater AC hatchback cabs (WagonR / Swift class) ideal for budget city rides, solo travellers, and quick Jaipur Airport pickups.",
+      descriptionHi:
+        "किफायती शहर सफर, एकल यात्रा और जयपुर एयरपोर्ट पिकअप के लिए स्वच्छ एसी 4-सीटर हैचबैक।",
+      seatingLabel: "4 Passengers + Driver",
+      luggageLabel: "1–2 Small/Medium Bags",
+      hasAc: true,
+      imageUrl: "/images/hero-jaipur.jpg",
+      featuresJson: JSON.stringify([
+        "Air Conditioned",
+        "Budget Friendly",
+        "Sanitized Interiors",
+        "Easy City Navigation",
+        "24×7 Support",
+      ]),
+      ratePerKm: 9,
+      minKmPerDay: 250,
+      driverAllowancePerDay: 250,
+      nightCharge: 200,
+      nightStartHour: 22,
+      nightEndHour: 6,
+      airportBaseFare: 549,
+      localPackage8h80km: 1599,
+      sortOrder: 0,
+    },
+    {
       slug: "sedan",
       nameEn: "Executive Sedan",
       nameHi: "एग्ज़ीक्यूटिव सेडान",
@@ -287,6 +318,68 @@ async function main() {
       localPackage8h80km: 4999,
       sortOrder: 3,
     },
+    {
+      slug: "mini-bus",
+      nameEn: "Mini Tourist Bus (27–35 Seater)",
+      nameHi: "मिनी टूरिस्ट बस (27–35 सीटर)",
+      subtitleEn: "Ideal for weddings, school trips & large family yatras",
+      subtitleHi: "शादी समारोह, स्कूल ट्रिप और बड़ी पारिवारिक यात्रा के लिए श्रेष्ठ",
+      descriptionEn:
+        "Spacious 27 to 35 seater AC deluxe mini coach buses with 2×2 pushback seats, luggage bay, and experienced commercial drivers for Rajasthan & All India tours.",
+      descriptionHi:
+        "पुशबैक सीटों, लगेज स्पेस और अनुभवी ड्राइवरों के साथ 27–35 सीटर एसी डीलक्स मिनी टूरिस्ट बस।",
+      seatingLabel: "27–35 Passengers + Driver",
+      luggageLabel: "Dedicated Luggage Bay",
+      hasAc: true,
+      imageUrl: "/images/vehicle-luxury-bus.jpg",
+      featuresJson: JSON.stringify([
+        "2×2 Pushback Seats",
+        "High-Power Roof AC",
+        "Mic & Music System",
+        "Curtains & Reading Lamps",
+        "First-Aid & Fire Safety",
+      ]),
+      ratePerKm: 38,
+      minKmPerDay: 250,
+      driverAllowancePerDay: 700,
+      nightCharge: 700,
+      nightStartHour: 22,
+      nightEndHour: 6,
+      airportBaseFare: 4999,
+      localPackage8h80km: 8999,
+      sortOrder: 4,
+    },
+    {
+      slug: "luxury-bus",
+      nameEn: "Luxury AC Coach Bus (45–52 Seater)",
+      nameHi: "लक्ज़री एसी कोच बस (45–52 सीटर)",
+      subtitleEn: "Premium Volvo-class comfort for corporate & group tours",
+      subtitleHi: "कॉर्पोरेट टूर, विवाह बारात और बड़े ग्रुप के लिए प्रीमियम आराम",
+      descriptionEn:
+        "Full-size 45 to 52 seater air-suspension luxury AC tourist buses with reclining seats, wide panoramic windows, and large undercarriage luggage bays for pan-India travel.",
+      descriptionHi:
+        "एयर-सस्पेंशन, रिक्लाइनिंग सीटों और विशाल लगेज स्पेस के साथ 45–52 सीटर लक्ज़री एसी टूरिस्ट कोच बस।",
+      seatingLabel: "45–52 Passengers + Crew",
+      luggageLabel: "Under-floor Cargo Bay",
+      hasAc: true,
+      imageUrl: "/images/vehicle-luxury-bus.jpg",
+      featuresJson: JSON.stringify([
+        "Air Suspension Comfort",
+        "Reclining Luxury Seats",
+        "USB Charging & PA System",
+        "Undercarriage Luggage Bay",
+        "Dual Crew on Long Routes",
+      ]),
+      ratePerKm: 55,
+      minKmPerDay: 250,
+      driverAllowancePerDay: 1000,
+      nightCharge: 1000,
+      nightStartHour: 22,
+      nightEndHour: 6,
+      airportBaseFare: 7999,
+      localPackage8h80km: 14999,
+      sortOrder: 5,
+    },
   ];
 
   const catMap: Record<string, string> = {};
@@ -377,6 +470,78 @@ async function main() {
       permitExpiry: daysFromNow(150),
       fitnessExpiry: daysFromNow(360),
       imageUrl: "/images/vehicle-tempo.jpg",
+    },
+  });
+
+  await prisma.vehicle.upsert({
+    where: { registrationNo: "RJ-14-CB-1102" },
+    update: {},
+    create: {
+      registrationNo: "RJ-14-CB-1102",
+      model: "Maruti WagonR Tour H3",
+      brand: "Maruti Suzuki",
+      year: 2024,
+      color: "Solid White",
+      fuelType: "CNG/Petrol",
+      seatingCapacity: 4,
+      categoryId: catMap.hatchback,
+      status: "AVAILABLE",
+      rcNumber: "RC-RJ14-1102",
+      rcExpiry: daysFromNow(620),
+      insuranceNumber: "INS-11029",
+      insuranceExpiry: daysFromNow(280),
+      permitNumber: "PRM-RJ-112",
+      permitExpiry: daysFromNow(300),
+      fitnessExpiry: daysFromNow(360),
+      imageUrl: "/images/hero-jaipur.jpg",
+    },
+  });
+
+  await prisma.vehicle.upsert({
+    where: { registrationNo: "RJ-14-PA-4520" },
+    update: {},
+    create: {
+      registrationNo: "RJ-14-PA-4520",
+      model: "SML Isuzu Executive Coach 31S",
+      brand: "SML Isuzu",
+      year: 2024,
+      color: "Pearl White",
+      fuelType: "Diesel",
+      seatingCapacity: 31,
+      categoryId: catMap["mini-bus"],
+      status: "AVAILABLE",
+      rcNumber: "RC-RJ14-4520",
+      rcExpiry: daysFromNow(540),
+      insuranceNumber: "INS-45201",
+      insuranceExpiry: daysFromNow(190),
+      permitNumber: "PRM-AI-452",
+      permitExpiry: daysFromNow(210),
+      fitnessExpiry: daysFromNow(300),
+      imageUrl: "/images/vehicle-luxury-bus.jpg",
+    },
+  });
+
+  await prisma.vehicle.upsert({
+    where: { registrationNo: "RJ-14-PB-9001" },
+    update: {},
+    create: {
+      registrationNo: "RJ-14-PB-9001",
+      model: "Volvo / BharatBenz Luxury Coach 49S",
+      brand: "BharatBenz",
+      year: 2025,
+      color: "Royal White & Gold",
+      fuelType: "Diesel",
+      seatingCapacity: 49,
+      categoryId: catMap["luxury-bus"],
+      status: "AVAILABLE",
+      rcNumber: "RC-RJ14-9001",
+      rcExpiry: daysFromNow(720),
+      insuranceNumber: "INS-90011",
+      insuranceExpiry: daysFromNow(340),
+      permitNumber: "PRM-AI-900",
+      permitExpiry: daysFromNow(320),
+      fitnessExpiry: daysFromNow(400),
+      imageUrl: "/images/vehicle-luxury-bus.jpg",
     },
   });
 
@@ -1025,6 +1190,7 @@ async function main() {
         { titleEn: "Executive Sedan Fleet", titleHi: "सेडान कैब", category: "fleet", imageUrl: "/images/vehicle-sedan.jpg", caption: "Clean AC comfort for airport & city rides", sortOrder: 7 },
         { titleEn: "Premium Family SUV", titleHi: "प्रीमियम एसयूवी", category: "fleet", imageUrl: "/images/vehicle-suv.jpg", caption: "Spacious seating for long Rajasthan highways", sortOrder: 8 },
         { titleEn: "Group Tempo Traveller", titleHi: "टेम्पो ट्रैवलर", category: "fleet", imageUrl: "/images/vehicle-tempo.jpg", caption: "Ideal for family pilgrimages and group tours", sortOrder: 9 },
+        { titleEn: "Luxury AC Coach Bus", titleHi: "लक्ज़री एसी कोच बस", category: "fleet", imageUrl: "/images/vehicle-luxury-bus.jpg", caption: "45–52 seater luxury bus for weddings & group tours", sortOrder: 10 },
       ],
     });
   }
