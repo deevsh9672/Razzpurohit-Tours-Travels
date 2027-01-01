@@ -252,7 +252,11 @@ export function BusesBrowserClient() {
                   <button
                     type="button"
                     onClick={() => setActiveBusId(isOpen ? "" : bus.id)}
-                    className={isOpen ? "btn-navy py-2 text-xs" : "btn-gold py-2 text-xs"}
+                    className={
+                      isOpen
+                        ? "inline-flex items-center justify-center gap-2 rounded-full bg-navy-900 px-5 py-2 text-xs font-semibold text-white transition hover:bg-navy-800"
+                        : "btn-gold py-2 text-xs"
+                    }
                   >
                     <Armchair className="h-3.5 w-3.5" /> {isOpen ? "Hide Seats" : "Select Seats"}
                   </button>

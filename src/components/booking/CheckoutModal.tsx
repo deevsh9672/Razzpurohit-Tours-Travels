@@ -245,7 +245,12 @@ export function CheckoutModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/75 p-3 backdrop-blur-sm sm:p-5">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Checkout for ${order.title}`}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/75 p-3 backdrop-blur-sm sm:p-5"
+    >
       <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gold-400/35 bg-ivory shadow-2xl">
         {/* Top Bar */}
         <div className="flex items-center justify-between border-b border-navy-800 bg-navy-950 px-5 py-4 text-white">

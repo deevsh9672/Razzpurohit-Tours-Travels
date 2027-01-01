@@ -148,7 +148,10 @@ export function VehiclesShowcaseClient({
                       {units.map((u) => (
                         <span key={u.id} className="inline-flex items-center gap-1.5 rounded-lg border border-ivory-border bg-white px-2.5 py-1 text-xs font-semibold text-navy-900">
                           <span className="font-mono text-[11px] text-gold-700">{u.registrationNo}</span>
-                          <span>{u.brand ? `${u.brand} ` : ""}{u.model}</span>
+                          <span>
+                            {u.brand && !u.model.toLowerCase().includes(u.brand.toLowerCase()) ? `${u.brand} ` : ""}
+                            {u.model}
+                          </span>
                           {u.fuelType && (
                             <span className="flex items-center gap-0.5 text-[10px] text-navy-500">
                               <Fuel className="h-3 w-3" /> {u.fuelType}
@@ -219,7 +222,12 @@ export function VehiclesShowcaseClient({
 
       {/* Full Vehicle Specs & Fare Rules Modal */}
       {specCat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/75 p-4 backdrop-blur-sm">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${specCat.nameEn} details and fare rules`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/75 p-4 backdrop-blur-sm"
+        >
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-gold-400/40 bg-white shadow-2xl">
             <div className="relative h-56 bg-navy-900">
               <img src={specCat.imageUrl || "/images/vehicle-sedan.jpg"} alt={specCat.nameEn} className="h-full w-full object-cover" />

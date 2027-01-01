@@ -106,7 +106,7 @@ export const DEMO_HOTELS: DemoHotel[] = [
     rating: 4.5,
     reviewCount: 530,
     category: "Business",
-    imageUrl: "/images/vehicle-sedan.jpg",
+    imageUrl: "/images/hero-amber.jpg",
     highlights: ["City Centre Location", "Early Check-in on Request", "Work Desk"],
     amenities: ["Free Wi-Fi", "AC", "Parking", "Elevator", "Breakfast Buffet", "Laundry", "Conference Room"],
     checkIn: "12:00",
