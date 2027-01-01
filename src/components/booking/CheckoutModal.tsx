@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   X,
@@ -136,6 +137,16 @@ export function CheckoutModal({
   const [processing, setProcessing] = useState(false);
   const [err, setErr] = useState("");
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && order && !processing) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [order, processing, onClose]);
 
   const gstRate = order?.gstRate ?? 5;
 
@@ -156,7 +167,7 @@ export function CheckoutModal({
     return { subtotal, discount, gst, total, advance, payNow };
   }, [order, appliedCoupon, gstRate, payPlan]);
 
-  if (!order) return null;
+  if (!order || !mounted) return null;
 
   function applyCoupon(codeOverride?: string) {
     const code = (codeOverride ?? couponInput).trim().toUpperCase();
@@ -244,12 +255,12 @@ export function CheckoutModal({
     }
   }
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Checkout for ${order.title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/75 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-navy-950/75 p-3 backdrop-blur-sm sm:p-5"
     >
       <div className="relative flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-gold-400/35 bg-ivory shadow-2xl">
         {/* Top Bar */}
@@ -268,7 +279,12 @@ export function CheckoutModal({
               <h2 className="font-display text-lg font-bold leading-tight">{order.title}</h2>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1.5 text-ivory-warm/70 hover:bg-white/10 hover:text-white">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close checkout"
+            className="rounded-full p-1.5 text-ivory-warm/70 hover:bg-white/10 hover:text-white"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -662,6 +678,7 @@ export function CheckoutModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
