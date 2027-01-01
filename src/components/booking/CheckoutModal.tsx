@@ -70,6 +70,21 @@ const DEMO_COUPONS: Record<string, { type: "PERCENT" | "FLAT"; value: number; mi
   JAIPUR500: { type: "FLAT", value: 500, min: 3000, label: "Flat ₹500 off above ₹3,000" },
 };
 
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if ((window as unknown as { Razorpay?: unknown }).Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
+const HAS_RAZORPAY_KEY = Boolean(process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID);
+
 const UPI_APPS = [
   { id: "gpay", name: "Google Pay", suffix: "@okaxis" },
   { id: "phonepe", name: "PhonePe", suffix: "@ybl" },
@@ -196,6 +211,101 @@ export function CheckoutModal({
     const digits = phone.replace(/\D/g, "").slice(-10);
     if (!/^[6-9]\d{9}$/.test(digits)) return setErr("Enter a valid 10-digit Indian mobile number.");
     setStep(2);
+  }
+
+  async function handleRazorpayCheckout() {
+    if (!order) return;
+    setErr("");
+    setProcessing(true);
+    try {
+      const okScript = await loadRazorpayScript();
+      if (!okScript) throw new Error("Unable to load Razorpay Checkout script. Check internet connection.");
+
+      const orderRes = await fetch("/api/payments/guest-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceType: order.serviceType,
+          cabTripType: order.cabTripType,
+          vehicleCategoryId: order.vehicleCategoryId,
+          packageId: order.packageId,
+          customerName: name.trim(),
+          customerPhone: phone.replace(/\D/g, "").slice(-10),
+          customerEmail: email.trim() || undefined,
+          pickupLocation: order.pickupLocation || "Jaipur",
+          dropLocation: order.dropLocation || undefined,
+          pickupDate: order.pickupDate || new Date().toISOString().slice(0, 10),
+          pickupTime: order.pickupTime || undefined,
+          passengers: order.passengers,
+          subtotalAmount: order.subtotalAmount,
+          gstRate,
+          couponCode: appliedCoupon || undefined,
+          payPlan: payPlan === "FULL" ? "FULL" : "ADVANCE",
+          metadata: order.metadata,
+          title: order.title,
+        }),
+      });
+      const orderJson = await orderRes.json();
+      if (!orderRes.ok) throw new Error(orderJson.error || "Unable to initiate Razorpay order.");
+
+      const RazorpayCtor = (window as unknown as { Razorpay: new (opts: Record<string, unknown>) => { open: () => void } }).Razorpay;
+      const rzp = new RazorpayCtor({
+        key: orderJson.keyId,
+        amount: orderJson.amount,
+        currency: orderJson.currency,
+        name: "Razzpurohit Tours & Travels",
+        description: order.title.slice(0, 100),
+        order_id: orderJson.orderId,
+        prefill: {
+          name: name.trim(),
+          email: email.trim() || undefined,
+          contact: phone.replace(/\D/g, "").slice(-10),
+        },
+        notes: {
+          referenceId: orderJson.referenceId,
+        },
+        theme: { color: "#0b192c" },
+        modal: {
+          ondismiss: () => setProcessing(false),
+        },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verifyRes = await fetch("/api/payments/guest-verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ...response,
+                referenceId: orderJson.referenceId,
+                customerName: name.trim(),
+                customerPhone: phone.replace(/\D/g, "").slice(-10),
+                serviceType: order.serviceType,
+                title: order.title,
+                amountPaid: orderJson.totals.amountToPay,
+                totalAmount: orderJson.totals.totalAmount,
+                gstAmount: orderJson.totals.gstAmount,
+                discountAmount: orderJson.totals.discountAmount,
+              }),
+            });
+            const verifyJson = await verifyRes.json();
+            if (!verifyRes.ok) throw new Error(verifyJson.error || "Razorpay payment verification failed.");
+            setReceipt(verifyJson);
+            setStep(3);
+          } catch (vErr) {
+            setErr(vErr instanceof Error ? vErr.message : "Payment verification failed.");
+          } finally {
+            setProcessing(false);
+          }
+        },
+      });
+      rzp.open();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Unable to start Razorpay checkout.");
+      setProcessing(false);
+    }
   }
 
   async function handleConfirmPayment() {
@@ -657,22 +767,49 @@ export function CheckoutModal({
                       </>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={processing}
-                      onClick={handleConfirmPayment}
-                      className="btn-gold w-full py-3.5 text-sm"
-                    >
-                      {processing ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" /> Confirming Securely...
-                        </>
-                      ) : payPlan === "PAY_LATER" ? (
-                        "Confirm Booking (Pay Later)"
-                      ) : (
-                        `Pay ${formatINR(totals.payNow)} via ${method} (Demo)`
-                      )}
-                    </button>
+                    {HAS_RAZORPAY_KEY && payPlan !== "PAY_LATER" ? (
+                      <div className="space-y-2.5">
+                        <button
+                          type="button"
+                          disabled={processing}
+                          onClick={handleRazorpayCheckout}
+                          className="btn-gold w-full py-3.5 text-sm shadow-lg"
+                        >
+                          {processing ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" /> Opening Razorpay Checkout...
+                            </>
+                          ) : (
+                            `Pay ${formatINR(totals.payNow)} with Razorpay (UPI / Card / NetBanking)`
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={processing}
+                          onClick={handleConfirmPayment}
+                          className="w-full rounded-full border border-navy-200 bg-white px-4 py-2 text-xs font-semibold text-navy-700 hover:bg-ivory-warm"
+                        >
+                          Or simulate instant test confirmation ({method})
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={processing}
+                        onClick={handleConfirmPayment}
+                        className="btn-gold w-full py-3.5 text-sm"
+                      >
+                        {processing ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" /> Confirming Securely...
+                          </>
+                        ) : payPlan === "PAY_LATER" ? (
+                          "Confirm Booking (Pay Later)"
+                        ) : (
+                          `Pay ${formatINR(totals.payNow)} via ${method} (Demo)`
+                        )}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

@@ -42,11 +42,14 @@ const FALLBACK_COUPONS: Record<string, { type: "PERCENT" | "FLAT"; value: number
 };
 
 export async function POST(req: Request) {
-  // Disable simulated demo checkout once real Razorpay credentials are configured
+  // Disable simulated demo checkout only when LIVE Razorpay keys (rzp_live_...) are active
   // (or when explicitly disabled via DEMO_CHECKOUT_DISABLED=true)
   const demoExplicitlyDisabled = process.env.DEMO_CHECKOUT_DISABLED === "true";
-  const razorpayLive = isRazorpayConfigured();
-  if (demoExplicitlyDisabled || (razorpayLive && process.env.NEXT_PUBLIC_DEMO_MODE !== "true")) {
+  const razorpayLive = Boolean(
+    process.env.RAZORPAY_KEY_ID?.startsWith("rzp_live_") &&
+      process.env.RAZORPAY_KEY_SECRET
+  );
+  if (demoExplicitlyDisabled || razorpayLive) {
     return NextResponse.json(
       { error: "Demo checkout is disabled because live Razorpay payments are active." },
       { status: 403 }
