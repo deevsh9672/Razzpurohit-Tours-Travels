@@ -1,0 +1,18 @@
+{
+  "name": "Razzpurohit Tours & Travels",
+  "short_name": "Razzpurohit",
+  "description": "Your Journey, Our Responsibility — Jaipur Cab, Airport Pickup, Dharmik Yatra, Rajasthan & All India Tour Packages.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#091326",
+  "theme_color": "#091326",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
