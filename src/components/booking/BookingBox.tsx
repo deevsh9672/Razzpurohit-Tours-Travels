@@ -20,6 +20,7 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import { t } from "@/lib/i18n";
 import { buildWhatsAppUrl, formatINR } from "@/lib/utils";
 import type { FareEstimateResult } from "@/lib/fare";
+import { InlineHotelBrowser, InlineBusBrowser } from "@/components/booking/InlineHotelBusBrowser";
 
 export interface VehicleCategoryOption {
   id: string;
@@ -343,7 +344,25 @@ export function BookingBox({
       {/* Body */}
       <div className="p-5 sm:p-7">
         <AnimatePresence mode="wait">
-          {success ? (
+          {tab === "HOTEL" ? (
+            <motion.div
+              key="inline-hotel"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+            >
+              <InlineHotelBrowser />
+            </motion.div>
+          ) : tab === "BUS" ? (
+            <motion.div
+              key="inline-bus"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+            >
+              <InlineBusBrowser />
+            </motion.div>
+          ) : success ? (
             <motion.div
               key="success"
               initial={{ opacity: 0, y: 12 }}
@@ -411,8 +430,8 @@ export function BookingBox({
               onSubmit={handleSubmit}
               className="space-y-4"
             >
-              {/* Enquiry Notice for Flight/Train/Bus/Hotel */}
-              {(tab === "FLIGHT" || tab === "TRAIN" || tab === "BUS" || tab === "HOTEL") && (
+              {/* Enquiry Notice for Flight/Train */}
+              {(tab === "FLIGHT" || tab === "TRAIN") && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-gold-300/70 bg-gold-50 px-3.5 py-2.5 text-xs text-navy-800">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-700" />
                   <span>
@@ -491,31 +510,27 @@ export function BookingBox({
                   </div>
                 )}
 
-                {tab !== "HOTEL" && (
-                  <div>
-                    <label className="label-royal">
-                      {tab === "TOUR" ? "Starting City / Pickup" : "Pickup / From"}
-                    </label>
-                    <input
-                      ref={pickupInputRef}
-                      required={tab !== "TOUR"}
-                      value={pickupLocation}
-                      onChange={(e) => setPickupLocation(e.target.value)}
-                      placeholder={
-                        tab === "CAB" && cabTripType === "AIRPORT"
-                          ? "Jaipur Airport / Hotel"
-                          : "e.g. Jaipur"
-                      }
-                      className="input-royal"
-                    />
-                  </div>
-                )}
+                <div>
+                  <label className="label-royal">
+                    {tab === "TOUR" ? "Starting City / Pickup" : "Pickup / From"}
+                  </label>
+                  <input
+                    ref={pickupInputRef}
+                    required={tab !== "TOUR"}
+                    value={pickupLocation}
+                    onChange={(e) => setPickupLocation(e.target.value)}
+                    placeholder={
+                      tab === "CAB" && cabTripType === "AIRPORT"
+                        ? "Jaipur Airport / Hotel"
+                        : "e.g. Jaipur"
+                    }
+                    className="input-royal"
+                  />
+                </div>
 
                 {tab !== "TOUR" && (
                   <div>
-                    <label className="label-royal">
-                      {tab === "HOTEL" ? "Destination City / Area" : "Drop / To"}
-                    </label>
+                    <label className="label-royal">Drop / To</label>
                     <input
                       ref={dropInputRef}
                       required
@@ -524,16 +539,14 @@ export function BookingBox({
                       onBlur={() => {
                         if (tab === "CAB" && googleMapsEnabled) calculateMapsDistance();
                       }}
-                      placeholder={tab === "HOTEL" ? "e.g. Udaipur" : "e.g. Khatu Shyam / Delhi"}
+                      placeholder="e.g. Khatu Shyam / Delhi"
                       className="input-royal"
                     />
                   </div>
                 )}
 
                 <div>
-                  <label className="label-royal">
-                    {tab === "HOTEL" ? "Check-in Date" : "Travel Date"}
-                  </label>
+                  <label className="label-royal">Travel Date</label>
                   <input
                     type="date"
                     required
@@ -556,13 +569,10 @@ export function BookingBox({
                 )}
 
                 {(tab === "CAB" && cabTripType !== "ONE_WAY" && cabTripType !== "AIRPORT") ||
-                tab === "HOTEL" ||
                 tab === "FLIGHT" ||
                 tab === "TRAIN" ? (
                   <div>
-                    <label className="label-royal">
-                      {tab === "HOTEL" ? "Check-out Date" : "Return Date (Optional)"}
-                    </label>
+                    <label className="label-royal">Return Date (Optional)</label>
                     <input
                       type="date"
                       value={returnDate}
@@ -587,7 +597,7 @@ export function BookingBox({
                   </div>
                 )}
 
-                {(tab === "FLIGHT" || tab === "TRAIN" || tab === "BUS") && (
+                {(tab === "FLIGHT" || tab === "TRAIN") && (
                   <div>
                     <label className="label-royal">Preferred Class</label>
                     <select
@@ -611,45 +621,8 @@ export function BookingBox({
                           <option>Chair Car (CC)</option>
                         </>
                       )}
-                      {tab === "BUS" && (
-                        <>
-                          <option>AC Sleeper</option>
-                          <option>Volvo / Multi-Axle</option>
-                          <option>AC Seater</option>
-                          <option>Non-AC</option>
-                        </>
-                      )}
                     </select>
                   </div>
-                )}
-
-                {tab === "HOTEL" && (
-                  <>
-                    <div>
-                      <label className="label-royal">Category</label>
-                      <select
-                        value={hotelCategory}
-                        onChange={(e) => setHotelCategory(e.target.value)}
-                        className="input-royal"
-                      >
-                        <option>Budget / Clean Stay</option>
-                        <option>3-Star / Standard</option>
-                        <option>4-Star / Boutique</option>
-                        <option>5-Star / Heritage</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="label-royal">Rooms</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={rooms}
-                        onChange={(e) => setRooms(Number(e.target.value))}
-                        className="input-royal"
-                      />
-                    </div>
-                  </>
                 )}
 
                 <div>
