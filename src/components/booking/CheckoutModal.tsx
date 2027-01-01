@@ -59,6 +59,7 @@ interface ReceiptData {
   };
   paymentRef: string | null;
   paymentMethod: string;
+  persisted?: boolean;
   whatsappUrl: string;
   pdfInvoiceUrl: string;
   pdfReceiptUrl: string;
@@ -255,6 +256,54 @@ export function CheckoutModal({
     }
   }
 
+  async function downloadPdf(docType: "INVOICE" | "RECEIPT") {
+    if (!receipt || !order) return;
+    const serverUrl = docType === "INVOICE" ? receipt.pdfInvoiceUrl : receipt.pdfReceiptUrl;
+    if (serverUrl) {
+      window.open(serverUrl, "_blank");
+      return;
+    }
+    // Client-side jsPDF fallback for stateless demo preview hosts (e.g. Vercel without MySQL)
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF();
+    doc.setFillColor(9, 19, 38);
+    doc.rect(0, 0, 210, 34, "F");
+    doc.setTextColor(223, 188, 84);
+    doc.setFontSize(18);
+    doc.text("Razzpurohit Tours & Travels", 14, 15);
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(10);
+    doc.text(`DEMO ${docType} | Jaipur, Rajasthan | +91 9079053287`, 14, 24);
+    doc.setTextColor(20, 25, 40);
+    doc.setFontSize(11);
+    let y = 48;
+    const rows = [
+      ["Booking Reference", receipt.booking.referenceId],
+      ["Payment Reference", receipt.paymentRef || "Pay Later"],
+      ["Guest Name", `${name} (${phone})`],
+      ["Service", order.title],
+      ["Details", order.subtitle],
+      ["Payment Method", receipt.paymentMethod],
+      ["Subtotal", `INR ${receipt.booking.subtotalAmount}`],
+      ["Discount", `INR ${receipt.booking.discountAmount}`],
+      [`GST (${receipt.booking.gstRate}%)`, `INR ${receipt.booking.gstAmount}`],
+      ["Total Amount", `INR ${receipt.booking.totalAmount}`],
+      ["Paid Now", `INR ${receipt.booking.paidAmount}`],
+      ["Balance Due", `INR ${receipt.booking.balanceAmount}`],
+    ];
+    for (const [k, v] of rows) {
+      doc.setFont("helvetica", "bold");
+      doc.text(`${k}:`, 14, y);
+      doc.setFont("helvetica", "normal");
+      doc.text(String(v).slice(0, 75), 68, y);
+      y += 9;
+    }
+    doc.setFontSize(9);
+    doc.setTextColor(120, 120, 120);
+    doc.text("Demo preview receipt — no real money charged.", 14, y + 8);
+    doc.save(`${docType}-${receipt.booking.referenceId}.pdf`);
+  }
+
   return createPortal(
     <div
       role="dialog"
@@ -368,13 +417,13 @@ export function CheckoutModal({
               </div>
 
               <div className="flex flex-wrap justify-center gap-3">
-                <a href={receipt.pdfInvoiceUrl} className="btn-navy text-xs">
+                <button type="button" onClick={() => downloadPdf("INVOICE")} className="btn-navy text-xs">
                   <Download className="h-4 w-4" /> Download Invoice (PDF)
-                </a>
+                </button>
                 {receipt.booking.paidAmount > 0 && (
-                  <a href={receipt.pdfReceiptUrl} className="btn-gold text-xs">
+                  <button type="button" onClick={() => downloadPdf("RECEIPT")} className="btn-gold text-xs">
                     <Download className="h-4 w-4" /> Download Receipt (PDF)
-                  </a>
+                  </button>
                 )}
                 <a
                   href={receipt.whatsappUrl}

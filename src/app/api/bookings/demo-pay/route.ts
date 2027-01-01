@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getBrandConfig } from "@/lib/settings";
+import { isRazorpayConfigured } from "@/lib/razorpay";
 import { buildWhatsAppUrl, generateReferenceId } from "@/lib/utils";
 import { logActivity, logServerError } from "@/lib/audit";
 
@@ -30,15 +31,24 @@ const demoPaySchema = z.object({
   couponCode: z.string().trim().max(40).optional(),
   payPlan: z.enum(["FULL", "ADVANCE", "PAY_LATER"]).default("ADVANCE"),
   paymentMethod: z.enum(["UPI", "CARD", "NETBANKING", "PAY_LATER"]).default("UPI"),
-  paymentDetail: z.string().max(120).optional(), // e.g., rahul@okaxis or SBI or ****4242
+  paymentDetail: z.string().max(120).optional(),
   metadata: z.record(z.unknown()).optional(),
 });
 
+// Built-in demo coupons (used if DB is unreachable on stateless Vercel preview)
+const FALLBACK_COUPONS: Record<string, { type: "PERCENT" | "FLAT"; value: number; min: number; max?: number }> = {
+  WELCOME10: { type: "PERCENT", value: 10, min: 1500, max: 1000 },
+  JAIPUR500: { type: "FLAT", value: 500, min: 3000 },
+};
+
 export async function POST(req: Request) {
-  // Strictly gated to DEMO mode so fake payments can NEVER happen in production!
-  if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+  // Disable simulated demo checkout once real Razorpay credentials are configured
+  // (or when explicitly disabled via DEMO_CHECKOUT_DISABLED=true)
+  const demoExplicitlyDisabled = process.env.DEMO_CHECKOUT_DISABLED === "true";
+  const razorpayLive = isRazorpayConfigured();
+  if (demoExplicitlyDisabled || (razorpayLive && process.env.NEXT_PUBLIC_DEMO_MODE !== "true")) {
     return NextResponse.json(
-      { error: "Demo checkout is disabled in production. Use Razorpay checkout instead." },
+      { error: "Demo checkout is disabled because live Razorpay payments are active." },
       { status: 403 }
     );
   }
@@ -54,29 +64,58 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
-    const [session, brand] = await Promise.all([getSessionUser(), getBrandConfig()]);
+    const brand = await getBrandConfig().catch(() => ({
+      brandName: "Razzpurohit Tours & Travels",
+      phone: "9079053287",
+      whatsapp: "919079053287",
+      email: "bookings@razzpurohittours.com",
+    }));
 
+    let session = null;
+    try {
+      session = await getSessionUser();
+    } catch {
+      session = null;
+    }
+
+    // Calculate coupon discount (DB first, fallback to built-in demo coupons)
     let couponId: string | null = null;
     let discountAmount = 0;
 
     if (d.couponCode) {
-      const coupon = await prisma.coupon.findUnique({ where: { code: d.couponCode.toUpperCase() } });
-      const now = new Date();
-      if (
-        coupon &&
-        coupon.isActive &&
-        (!coupon.validFrom || coupon.validFrom <= now) &&
-        (!coupon.validUntil || coupon.validUntil >= now) &&
-        (!coupon.usageLimit || coupon.usedCount < coupon.usageLimit) &&
-        (!coupon.minBookingAmount || d.subtotalAmount >= Number(coupon.minBookingAmount))
-      ) {
-        couponId = coupon.id;
-        const rawDisc =
-          coupon.discountType === "PERCENT"
-            ? (d.subtotalAmount * Number(coupon.discountValue)) / 100
-            : Number(coupon.discountValue);
-        discountAmount = coupon.maxDiscount ? Math.min(rawDisc, Number(coupon.maxDiscount)) : rawDisc;
-        discountAmount = Math.round(Math.min(discountAmount, d.subtotalAmount) * 100) / 100;
+      const upper = d.couponCode.toUpperCase().trim();
+      let dbMatched = false;
+      try {
+        const coupon = await prisma.coupon.findUnique({ where: { code: upper } });
+        const now = new Date();
+        if (
+          coupon &&
+          coupon.isActive &&
+          (!coupon.validFrom || coupon.validFrom <= now) &&
+          (!coupon.validUntil || coupon.validUntil >= now) &&
+          (!coupon.usageLimit || coupon.usedCount < coupon.usageLimit) &&
+          (!coupon.minBookingAmount || d.subtotalAmount >= Number(coupon.minBookingAmount))
+        ) {
+          couponId = coupon.id;
+          const rawDisc =
+            coupon.discountType === "PERCENT"
+              ? (d.subtotalAmount * Number(coupon.discountValue)) / 100
+              : Number(coupon.discountValue);
+          discountAmount = coupon.maxDiscount ? Math.min(rawDisc, Number(coupon.maxDiscount)) : rawDisc;
+          discountAmount = Math.round(Math.min(discountAmount, d.subtotalAmount) * 100) / 100;
+          dbMatched = true;
+        }
+      } catch {
+        dbMatched = false;
+      }
+
+      if (!dbMatched && FALLBACK_COUPONS[upper]) {
+        const rule = FALLBACK_COUPONS[upper];
+        if (d.subtotalAmount >= rule.min) {
+          const rawDisc = rule.type === "PERCENT" ? (d.subtotalAmount * rule.value) / 100 : rule.value;
+          discountAmount = rule.max ? Math.min(rawDisc, rule.max) : rawDisc;
+          discountAmount = Math.round(Math.min(discountAmount, d.subtotalAmount) * 100) / 100;
+        }
       }
     }
 
@@ -94,88 +133,103 @@ export async function POST(req: Request) {
     const bookingStatus = paidNow > 0 ? "CONFIRMED" : "NEW";
 
     const referenceId = generateReferenceId("RPT");
-    const demoPaymentId = paidNow > 0 ? `DEMO_PAY_${crypto.randomBytes(4).toString("hex").toUpperCase()}` : null;
+    const demoPaymentId =
+      paidNow > 0 ? `DEMO_PAY_${crypto.randomBytes(4).toString("hex").toUpperCase()}` : null;
 
-    const booking = await prisma.booking.create({
-      data: {
-        referenceId,
-        serviceType: d.serviceType,
-        cabTripType: d.cabTripType ?? null,
-        status: bookingStatus,
-        paymentStatus,
-        userId: session?.id ?? null,
-        vehicleCategoryId: d.vehicleCategoryId || null,
-        packageId: d.packageId || null,
-        couponId,
-        customerName: d.customerName,
-        customerPhone: d.customerPhone,
-        customerEmail: d.customerEmail || null,
-        pickupLocation: d.pickupLocation || null,
-        dropLocation: d.dropLocation || null,
-        pickupDate: d.pickupDate ? new Date(d.pickupDate) : null,
-        pickupTime: d.pickupTime || null,
-        returnDate: d.returnDate ? new Date(d.returnDate) : null,
-        passengers: d.passengers,
-        subtotalAmount: d.subtotalAmount,
-        discountAmount: discountAmount > 0 ? discountAmount : null,
-        gstRate: d.gstRate,
-        gstAmount,
-        totalAmount,
-        advanceAmount,
-        paidAmount: paidNow,
-        specialRequests: d.specialRequests || null,
-        metadataJson: JSON.stringify({
-          ...(d.metadata || {}),
-          demoCheckout: true,
-          paymentMethod: d.paymentMethod,
-          paymentDetail: d.paymentDetail || null,
-        }),
-      },
-    });
+    // Persist to DB when available (local demo.db or connected Hostinger MySQL)
+    let persisted = false;
+    let bookingId = `demo-${crypto.randomBytes(4).toString("hex")}`;
 
-    if (couponId) {
-      await prisma.coupon.update({ where: { id: couponId }, data: { usedCount: { increment: 1 } } }).catch(() => undefined);
-    }
-
-    if (paidNow > 0 && demoPaymentId) {
-      await prisma.payment.create({
+    try {
+      const booking = await prisma.booking.create({
         data: {
-          bookingId: booking.id,
-          razorpayPaymentId: demoPaymentId,
-          amount: paidNow,
-          currency: "INR",
-          type: paidNow >= totalAmount ? "FULL" : "ADVANCE",
-          status: "VERIFIED",
-          method: `${d.paymentMethod} (Demo)${d.paymentDetail ? ` • ${d.paymentDetail}` : ""}`,
-          notes: "Simulated demo online payment — no real money charged.",
+          referenceId,
+          serviceType: d.serviceType,
+          cabTripType: d.cabTripType ?? null,
+          status: bookingStatus,
+          paymentStatus,
+          userId: session?.id ?? null,
+          vehicleCategoryId: d.vehicleCategoryId || null,
+          packageId: d.packageId || null,
+          couponId,
+          customerName: d.customerName,
+          customerPhone: d.customerPhone,
+          customerEmail: d.customerEmail || null,
+          pickupLocation: d.pickupLocation || null,
+          dropLocation: d.dropLocation || null,
+          pickupDate: d.pickupDate ? new Date(d.pickupDate) : null,
+          pickupTime: d.pickupTime || null,
+          returnDate: d.returnDate ? new Date(d.returnDate) : null,
+          passengers: d.passengers,
+          subtotalAmount: d.subtotalAmount,
+          discountAmount: discountAmount > 0 ? discountAmount : null,
+          gstRate: d.gstRate,
+          gstAmount,
+          totalAmount,
+          advanceAmount,
+          paidAmount: paidNow,
+          specialRequests: d.specialRequests || null,
+          metadataJson: JSON.stringify({
+            ...(d.metadata || {}),
+            demoCheckout: true,
+            paymentMethod: d.paymentMethod,
+            paymentDetail: d.paymentDetail || null,
+          }),
         },
       });
+      bookingId = booking.id;
+      persisted = true;
+
+      if (couponId) {
+        await prisma.coupon
+          .update({ where: { id: couponId }, data: { usedCount: { increment: 1 } } })
+          .catch(() => undefined);
+      }
+
+      if (paidNow > 0 && demoPaymentId) {
+        await prisma.payment.create({
+          data: {
+            bookingId: booking.id,
+            razorpayPaymentId: demoPaymentId,
+            amount: paidNow,
+            currency: "INR",
+            type: paidNow >= totalAmount ? "FULL" : "ADVANCE",
+            status: "VERIFIED",
+            method: `${d.paymentMethod} (Demo)${d.paymentDetail ? ` • ${d.paymentDetail}` : ""}`,
+            notes: "Simulated demo online payment — no real money charged.",
+          },
+        });
+      }
+
+      await prisma.bookingNote.create({
+        data: {
+          bookingId: booking.id,
+          authorId: session?.id ?? null,
+          content:
+            paidNow > 0
+              ? `Demo ${d.paymentMethod} payment of ₹${paidNow} confirmed (${demoPaymentId}).`
+              : "Booking created with Pay Later option via checkout.",
+          isSystem: true,
+        },
+      });
+
+      await logActivity({
+        userId: session?.id ?? null,
+        role: session?.role ?? "GUEST",
+        action: paidNow > 0 ? "DEMO_CHECKOUT_PAID" : "BOOKING_CREATED",
+        entityType: "Booking",
+        entityId: booking.id,
+        details: { referenceId, serviceType: d.serviceType, totalAmount, paidNow, method: d.paymentMethod },
+      });
+    } catch (dbErr) {
+      // On stateless preview hosts (e.g. Vercel without MySQL attached), still return a clean demo receipt
+      logServerError("demo-pay.db-fallback", dbErr);
+      persisted = false;
     }
-
-    await prisma.bookingNote.create({
-      data: {
-        bookingId: booking.id,
-        authorId: session?.id ?? null,
-        content:
-          paidNow > 0
-            ? `Demo ${d.paymentMethod} payment of ₹${paidNow} confirmed (${demoPaymentId}).`
-            : "Booking created with Pay Later option via checkout.",
-        isSystem: true,
-      },
-    });
-
-    await logActivity({
-      userId: session?.id ?? null,
-      role: session?.role ?? "GUEST",
-      action: paidNow > 0 ? "DEMO_CHECKOUT_PAID" : "BOOKING_CREATED",
-      entityType: "Booking",
-      entityId: booking.id,
-      details: { referenceId, serviceType: d.serviceType, totalAmount, paidNow, method: d.paymentMethod },
-    });
 
     const waText = [
       `Namaste Razzpurohit Tours & Travels,`,
-      `My ${d.serviceType} booking is ${bookingStatus}.`,
+      `My ${d.serviceType} booking is ${bookingStatus} (Demo).`,
       `Ref ID: ${referenceId}`,
       `Guest: ${d.customerName} (${d.customerPhone})`,
       d.pickupLocation ? `Details: ${d.pickupLocation}${d.dropLocation ? ` → ${d.dropLocation}` : ""}` : "",
@@ -187,12 +241,14 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         ok: true,
+        persisted,
+        demoMode: true,
         booking: {
-          id: booking.id,
-          referenceId: booking.referenceId,
-          serviceType: booking.serviceType,
-          status: booking.status,
-          paymentStatus: booking.paymentStatus,
+          id: bookingId,
+          referenceId,
+          serviceType: d.serviceType,
+          status: bookingStatus,
+          paymentStatus,
           subtotalAmount: d.subtotalAmount,
           discountAmount,
           gstRate: d.gstRate,
@@ -204,8 +260,12 @@ export async function POST(req: Request) {
         paymentRef: demoPaymentId,
         paymentMethod: d.paymentMethod,
         whatsappUrl: buildWhatsAppUrl(brand.whatsapp, waText),
-        pdfInvoiceUrl: `/api/bookings/pdf?referenceId=${encodeURIComponent(referenceId)}&phone=${encodeURIComponent(d.customerPhone)}&type=INVOICE`,
-        pdfReceiptUrl: `/api/bookings/pdf?referenceId=${encodeURIComponent(referenceId)}&phone=${encodeURIComponent(d.customerPhone)}&type=RECEIPT`,
+        pdfInvoiceUrl: persisted
+          ? `/api/bookings/pdf?referenceId=${encodeURIComponent(referenceId)}&phone=${encodeURIComponent(d.customerPhone)}&type=INVOICE`
+          : "",
+        pdfReceiptUrl: persisted
+          ? `/api/bookings/pdf?referenceId=${encodeURIComponent(referenceId)}&phone=${encodeURIComponent(d.customerPhone)}&type=RECEIPT`
+          : "",
       },
       { status: 201 }
     );
